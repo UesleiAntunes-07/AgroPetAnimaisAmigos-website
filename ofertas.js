@@ -6,8 +6,11 @@
    Usa CONFIG, $, $$ e REDUZ de script.js.
    ========================================================= */
 const LOJA = {
-  // Endereço que devolve o catálogo em JSON (painel/admin). Vazio = usa assets/catalogo-exemplo.js
-  CATALOGO_URL: "",
+  // Endereço que devolve o catálogo em JSON (painel em /admin). Vazio = usa só o exemplo.
+  CATALOGO_URL: "admin/catalogo.php",
+  // Se o painel não responder (ex.: prévia no GitHub Pages, sem PHP), mostra os produtos de exemplo.
+  // Depois que o painel estiver no ar, troque para false: assim nunca aparecem preços de exemplo.
+  EXEMPLO_SE_FALHAR: true,
   // Onde o carrinho fica salvo no aparelho da pessoa
   CHAVE: "agropet-carrinho-v1",
   // Quantos produtos aparecem antes do "Ver mais"
@@ -31,7 +34,7 @@ const LOJA = {
   }
 
   /* ---------- Regras de preço ---------- */
-  const emPromo = (p, o) => !!(o && o.promo && o.promo < o.preco && (!p.promo_ate || hojeISO() <= p.promo_ate));
+  const emPromo = (p, o) => !!(o && !o.esgotado && o.promo && o.promo < o.preco && (!p.promo_ate || hojeISO() <= p.promo_ate));
   const precoDe = (p, o) => (emPromo(p, o) ? o.promo : o.preco);
   const temOferta = (p) => !p.consulta && !p.esgotado && p.opcoes.some((o) => emPromo(p, o));
   const vendavel = (p) => p && !p.consulta && !p.esgotado;
@@ -62,9 +65,16 @@ const LOJA = {
   /* ---------- Catálogo ---------- */
   async function carrega() {
     if (LOJA.CATALOGO_URL) {
-      const r = await fetch(LOJA.CATALOGO_URL, { cache: "no-store" });
-      if (!r.ok) throw new Error("catálogo " + r.status);
-      return r.json();
+      try {
+        const r = await fetch(LOJA.CATALOGO_URL, { cache: "no-cache" });
+        if (!r.ok) throw new Error("catálogo " + r.status);
+        const c = await r.json();
+        if (!c || !Array.isArray(c.produtos)) throw new Error("catálogo inválido");
+        return c;
+      } catch (err) {
+        if (!(LOJA.EXEMPLO_SE_FALHAR && window.AGROPET_CATALOGO)) throw err;
+        console.info("Painel indisponível, mostrando produtos de exemplo.", err.message);
+      }
     }
     if (window.AGROPET_CATALOGO) return window.AGROPET_CATALOGO;
     throw new Error("sem catálogo");
@@ -74,7 +84,8 @@ const LOJA = {
     c.produtos = (c.produtos || []).filter((p) => p && p.id && p.ativo !== false && Array.isArray(p.opcoes) && p.opcoes.length);
     c.produtos.forEach((p) => {
       p.pet = p.pet || [];
-      p.opcoes.forEach((o) => { o.preco = +o.preco || 0; o.promo = o.promo ? +o.promo : 0; });
+      p.foto = p.foto || "assets/i-patinha.webp";
+      p.opcoes.forEach((o) => { o.preco = +o.preco || 0; o.promo = o.promo ? +o.promo : 0; o.esgotado = !!o.esgotado; });
       PROD.set(p.id, p);
     });
     // Itens guardados no aparelho que não existem mais
@@ -111,7 +122,7 @@ const LOJA = {
   function opcoesHTML(p, i) {
     if (p.opcoes.length < 2) return p.opcoes[0].nome ? `<p class="prod__op1">${esc(p.opcoes[0].nome)}</p>` : "";
     return `<div class="ops" role="radiogroup" aria-label="${esc(p.variacao || "Opção")}">${p.opcoes
-      .map((o, k) => `<button type="button" role="radio" data-op="${k}" aria-checked="${k === i}" tabindex="${k === i ? 0 : -1}">${esc(o.nome)}</button>`)
+      .map((o, k) => `<button type="button" role="radio" data-op="${k}" aria-checked="${k === i}" tabindex="${k === i ? 0 : -1}"${o.esgotado ? ' class="op-esg" title="Esgotado"' : ""}>${esc(o.nome)}${o.esgotado ? '<span class="sr"> (esgotado)</span>' : ""}</button>`)
       .join("")}</div>`;
   }
   function passoHTML(p, q, rotulo) {
@@ -119,7 +130,7 @@ const LOJA = {
   }
   function acaoHTML(p, i) {
     if (p.consulta) return `<a class="prod__btn prod__btn--zap" target="_blank" rel="noopener" data-track="servico" href="${waLink(`Oi! Vim pelo site e quero consultar: ${p.nome}${p.codigo ? ` (cód. ${p.codigo})` : ""}.`)}"><svg class="ic"><use href="#zap"/></svg>Consultar</a>`;
-    if (p.esgotado) return `<a class="prod__btn prod__btn--off" target="_blank" rel="noopener" href="${waLink(`Oi! Vim pelo site. Quando chega ${p.nome}?`)}">Avise quando chegar</a>`;
+    if (p.esgotado || p.opcoes[i]?.esgotado) return `<a class="prod__btn prod__btn--off" target="_blank" rel="noopener" href="${waLink(`Oi! Vim pelo site. Quando chega ${p.nome}${p.opcoes[i]?.nome ? " " + p.opcoes[i].nome : ""}?`)}">Avise quando chegar</a>`;
     const q = noCarrinho(p.id, i);
     if (q > 0) return passoHTML(p, q, `Quantidade de ${p.nome} no carrinho`);
     return `<button class="prod__btn" type="button" data-add><svg class="ic"><use href="#sacola"/></svg>Adicionar<span class="sr"> ${esc(p.nome)} ao carrinho</span></button>`;
@@ -175,7 +186,7 @@ const LOJA = {
   const noCarrinho = (id, op) => cart.itens.find((x) => x.id === id && x.op === op)?.qtd || 0;
   function muda(id, op, delta, origem) {
     const p = PROD.get(id);
-    if (!vendavel(p)) return;
+    if (!vendavel(p) || p.opcoes[op]?.esgotado) return;
     let it = cart.itens.find((x) => x.id === id && x.op === op);
     if (!it) { if (delta <= 0) return; it = { id, op, qtd: 0 }; cart.itens.push(it); }
     const antes = it.qtd;
@@ -196,7 +207,7 @@ const LOJA = {
     return cart.itens.map((it) => {
       const p = PROD.get(it.id), o = p && p.opcoes[it.op];
       if (!p || !o) return null;
-      const ok = vendavel(p), unit = precoDe(p, o);
+      const ok = vendavel(p) && !o.esgotado, unit = precoDe(p, o);
       return { it, p, o, ok, unit, promo: emPromo(p, o), total: ok ? unit * it.qtd : 0, cheio: ok ? o.preco * it.qtd : 0 };
     }).filter(Boolean);
   }
@@ -220,7 +231,7 @@ const LOJA = {
     $$(".prod[data-id]", el.vitrine).forEach((a) => {
       const p = PROD.get(a.dataset.id); if (!p) return;
       const i = ui.escolha[p.id] ?? 0, alvo = a.querySelector(".prod__btn, .passo");
-      if (!alvo || !vendavel(p)) return;
+      if (!alvo || !vendavel(p) || p.opcoes[i]?.esgotado) return;
       const q = noCarrinho(p.id, i), temPasso = alvo.classList.contains("passo");
       if ((q > 0) !== temPasso) { const f = document.activeElement && a.contains(document.activeElement); trocaCard(p.id, f ? (q > 0 ? "[data-mais]" : "[data-add]") : null); }
       else if (temPasso) alvo.querySelector("output").textContent = qtdTxt(p, q);
@@ -266,7 +277,7 @@ const LOJA = {
         <div>
           <p class="item__nome">${esc(l.p.nome)}</p>
           <p class="item__det">${[l.o.nome, R$(l.unit) + sufixo(l.p)].filter(Boolean).map(esc).join(" · ")}${l.promo && l.ok ? `<span class="item__oferta">oferta</span>` : ""}</p>
-          ${l.ok ? `<div class="item__linha">${passoHTML(l.p, l.it.qtd, `Quantidade de ${l.p.nome}`)}<b class="item__total">${R$(l.total)}</b></div>` : `<p class="item__aviso">${l.p.esgotado ? "Esgotou e não vai no pedido." : "Só sob consulta, não vai no pedido."}</p>`}
+          ${l.ok ? `<div class="item__linha">${passoHTML(l.p, l.it.qtd, `Quantidade de ${l.p.nome}`)}<b class="item__total">${R$(l.total)}</b></div>` : `<p class="item__aviso">${l.p.consulta ? "Só sob consulta, não vai no pedido." : "Esgotou e não vai no pedido."}</p>`}
           <button class="item__tirar" type="button" data-tirar><svg class="ic"><use href="#lixo"/></svg>Remover</button>
         </div>
       </li>`).join("");
@@ -322,7 +333,7 @@ const LOJA = {
     const desc = !p.consulta && emPromo(p, o) ? Math.round((1 - o.promo / o.preco) * 100) : 0;
     const ja = noCarrinho(p.id, i);
     let acao;
-    if (p.consulta || p.esgotado) acao = acaoHTML(p, i);
+    if (p.consulta || p.esgotado || o.esgotado) acao = acaoHTML(p, i);
     else acao = `<div class="ficha__qtd">${passoHTML(p, fichaQtd, "Quantidade")}${ja ? `<span class="ficha__ja">Já no carrinho: ${qtdTxt(p, ja)}</span>` : ""}</div>
       <button class="btn btn--p btn--xl" type="button" data-ficha-add><svg class="ic"><use href="#sacola"/></svg>Adicionar · ${R$(precoDe(p, o) * fichaQtd)}</button>`;
     el.fichaPainel.innerHTML = `<button class="fechar" type="button" data-fecha aria-label="Fechar">×</button>
@@ -472,6 +483,12 @@ const LOJA = {
   carrega().then((c) => {
     CAT = prepara(c);
     el.aviso.hidden = !CAT.exemplo;
+    if (!CAT.produtos.length) {
+      el.vitrine.innerHTML = `<div class="vitrine__vazio"><img src="assets/gato.webp" alt="" width="120" height="155"><h3>As ofertas da semana estão chegando</h3><p>Entre no Grupo VIP para saber primeiro, ou chame a gente no WhatsApp.</p><a class="btn btn--p" target="_blank" rel="noopener" data-track="vip" href="https://chat.whatsapp.com/Ge3QmMM7EVEKhdOErHAwrG">Entrar no Grupo VIP</a></div>`;
+      $(".vit-ctrl").hidden = true; el.filtros.hidden = true;
+      atualiza();
+      return;
+    }
     const ofertas = lista("ofertas", false).length;
     escolheAba(ofertas ? "ofertas" : "todos");
     if (!ofertas) $("#abaOfertas").hidden = true;

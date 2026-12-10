@@ -1,0 +1,8 @@
+# Painel Agropet: não listar pastas e esconder do Google
+Options -Indexes
+<FilesMatch "^config\.php$">
+  Require all denied
+</FilesMatch>
+<IfModule mod_headers.c>
+  Header set X-Robots-Tag "noindex, nofollow"
+</IfModule>

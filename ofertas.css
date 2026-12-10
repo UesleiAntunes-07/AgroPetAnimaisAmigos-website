@@ -57,6 +57,7 @@ html.trava { overflow: hidden; }
 .prod__op1 { font-size: .92rem; font-weight: 700; color: var(--tinta-2); }
 .ops { display: flex; flex-wrap: wrap; gap: 6px; }
 .ops button { min-height: 36px; min-width: 44px; padding: 0 11px; border: 2px solid #e2d3b8; border-radius: 12px; background: #fff; cursor: pointer; font-weight: 800; font-size: .9rem; color: var(--tinta); }
+.ops button.op-esg { color: #9a9282; text-decoration: line-through; text-decoration-thickness: 2px; }
 .ops button[aria-checked="true"] { border-color: var(--mata); background: var(--mata); color: var(--creme); }
 .preco { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-top: auto; padding-top: 4px; font-variant-numeric: tabular-nums; }
 .preco s { font-size: .9rem; font-weight: 700; color: #8f8a78; }

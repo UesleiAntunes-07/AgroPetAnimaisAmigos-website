@@ -1,0 +1,7 @@
+# Repassa o cabeçalho Authorization (chave da integração) para o PHP
+SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP:Authorization} .+
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>

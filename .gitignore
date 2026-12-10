@@ -1,0 +1,5 @@
+# Painel: dados que só existem no servidor
+admin/config.php
+admin/dados/
+admin/uploads/*
+!admin/uploads/.htaccess

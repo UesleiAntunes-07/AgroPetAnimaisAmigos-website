@@ -1,0 +1,8 @@
+# Fotos enviadas pelo painel: só imagens, nunca executar código
+Options -Indexes
+<FilesMatch "(?i)\.(php\d?|phtml|phar|pht|cgi|pl|py|sh|htaccess)$">
+  Require all denied
+</FilesMatch>
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+</IfModule>
