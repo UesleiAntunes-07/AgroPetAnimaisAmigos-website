@@ -9,6 +9,24 @@
   const drv = $("#driver");
   if (drv) { const t = () => ($("[data-mysql]").hidden = drv.value === "sqlite"); drv.addEventListener("change", t); t(); }
 
+  // ofertas em lote: botões de desconto e aviso de alteração não salva
+  const ofs = $("#formOfertas");
+  if (ofs) {
+    let mudou = false;
+    ofs.addEventListener("input", () => (mudou = true));
+    ofs.addEventListener("submit", () => (mudou = false));
+    addEventListener("beforeunload", (e) => { if (mudou) { e.preventDefault(); e.returnValue = ""; } });
+    ofs.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-desc]"); if (!b) return;
+      const c = b.closest("[data-preco]"), i = c.querySelector("input"), d = +b.dataset.desc;
+      let v = +c.dataset.preco * (1 - d / 100);
+      // termina em ,90 quando o valor permite (R$ 148,74 vira R$ 148,90)
+      if (v >= 10) { const r = Math.floor(v) + 0.9; if (r < +c.dataset.preco) v = r; }
+      i.value = d ? v.toFixed(2).replace(".", ",") : "";
+      mudou = true;
+    });
+  }
+
   const form = $("#formProduto");
   if (!form) return;
 

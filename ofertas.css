@@ -45,6 +45,7 @@ html.trava { overflow: hidden; }
 .prod__foto { position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 8%; border: 0; border-radius: 30px 30px 22px 22px; background: radial-gradient(70% 70% at 50% 45%, #fff 0, #f7efe1 70%); cursor: zoom-in; overflow: hidden; }
 .prod__foto img { width: 100%; height: 100%; object-fit: contain; transition: transform .45s cubic-bezier(.3, 1.5, .5, 1); }
 .prod:hover .prod__foto img { transform: scale(1.07) rotate(-2deg); }
+.prod--sem-foto .prod__foto img { padding: 14%; opacity: .55; }
 .prod__off { position: absolute; left: 12px; top: 12px; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; rotate: -10deg; background: linear-gradient(160deg, var(--laranja-2), var(--laranja)); box-shadow: 0 4px 0 var(--queimado); color: #2a1a03; font-weight: 1000; font-size: 1.05rem; letter-spacing: -.02em; }
 .prod__selo { position: absolute; right: 12px; top: 14px; padding: 5px 11px 6px; border-radius: 12px; rotate: 3deg; background: var(--mata); color: var(--ouro); font-weight: 800; font-size: .82rem; }
 .prod__esg { position: absolute; inset: auto 12px 12px; padding: 6px; border-radius: 12px; background: rgba(35, 45, 28, .88); color: var(--creme); font-weight: 900; font-size: .9rem; }

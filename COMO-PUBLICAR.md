@@ -29,7 +29,7 @@ Dá para fazer tudo antes de usar o domínio da loja: a Hostinger oferece um **d
    - os dados do banco do passo 2 (servidor: `localhost`);
    - o nome, o e-mail e a senha de quem vai usar o painel (mínimo de 10 caracteres).
 5. **Guarde o código de recuperação** que aparece no final. Ele é o único jeito de criar uma senha nova se ela for esquecida.
-6. Entre em `https://SEU-ENDERECO/admin/` e cadastre os produtos.
+6. Entre em `https://SEU-ENDERECO/admin/` e, em **Atualizar lista**, envie o CSV do relatório de produtos do sistema da loja.
 7. Com os produtos reais cadastrados, abra `ofertas.js` e troque `EXEMPLO_SE_FALHAR: true` para `false`. Assim, se o painel sair do ar, o site mostra um aviso em vez de preços de exemplo.
 
 **Opcional:** para usar `admin.dominio.com.br`, crie o subdomínio no hPanel apontando para a pasta `public_html/admin`.
@@ -43,7 +43,17 @@ Dá para fazer tudo antes de usar o domínio da loja: a Hostinger oferece um **d
 - `inc/`, `dados/` e `config.php` não podem ser abertos pelo navegador (`.htaccess`).
 - O painel não aparece no Google (`noindex`).
 
-## 4. Integração futura com o sistema da loja
+## 4. Rotina da loja
+
+1. No sistema da loja, exportar o **relatório de produtos em CSV, sem filtros** (colunas Código, Produto, Apresentação, Barras, Venda, Estoque, Categoria e Sub Categoria).
+2. No painel, **Atualizar lista** → escolher o arquivo → conferir o resumo → **Atualizar o site**.
+3. Em **Ofertas**, buscar os produtos, pôr o preço de oferta e salvar.
+
+A lista manda em preço e estoque: produto sem estoque sai do site e volta sozinho. O que o dono edita (nome, foto, descrição, categoria, oferta, esconder) nunca é desfeito pela lista. Cada produto é reconhecido pelo código do sistema da loja.
+
+Quem já tinha o painel instalado não precisa reinstalar: o banco se atualiza sozinho no primeiro acesso.
+
+## 5. Integração futura com o sistema da loja
 
 Fica desligada até alguém ligar em **Conta → Integração**, que gera uma chave.
 Com ela, outro sistema pode mandar preço e estoque por código de barras/SKU para `admin/api/importar.php`.

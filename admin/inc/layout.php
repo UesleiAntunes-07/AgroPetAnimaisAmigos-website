@@ -17,8 +17,8 @@ function topo(string $titulo, ?array $u = null, string $ativo = ''): void
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400..1000&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/painel.css?v=1">
-<script src="assets/painel.js?v=1" defer></script>
+<link rel="stylesheet" href="assets/painel.css?v=3">
+<script src="assets/painel.js?v=2" defer></script>
 </head>
 <body class="<?= $u ? 'logado' : 'fora' ?>">
 <?php if ($u): ?>
@@ -26,6 +26,8 @@ function topo(string $titulo, ?array $u = null, string $ativo = ''): void
   <a class="marca" href="index.php"><img src="../assets/logo-horizontal.svg" width="170" height="44" alt="Agropet Animais Amigos"><span>Painel</span></a>
   <nav class="menu" aria-label="Painel">
     <a href="index.php"<?= $ativo === 'produtos' ? ' aria-current="page"' : '' ?>>Produtos</a>
+    <a href="ofertas.php"<?= $ativo === 'ofertas' ? ' aria-current="page"' : '' ?>>Ofertas</a>
+    <a href="lista.php"<?= $ativo === 'lista' ? ' aria-current="page"' : '' ?>>Atualizar lista</a>
     <a href="categorias.php"<?= $ativo === 'categorias' ? ' aria-current="page"' : '' ?>>Categorias</a>
     <a href="conta.php"<?= $ativo === 'conta' ? ' aria-current="page"' : '' ?>>Conta</a>
     <a class="menu__site" href="../#ofertas" target="_blank" rel="noopener">Ver o site</a>
@@ -37,13 +39,22 @@ function topo(string $titulo, ?array $u = null, string $ativo = ''): void
 <?php
 }
 
+/** Navegação de páginas. $url recebe ['pag' => n]. */
+function paginas(int $pag, int $pags, callable $url): string
+{
+    if ($pags < 2) return '';
+    $a = fn(int $n, string $t) => $n < 1 || $n > $pags ? '<span></span>' : '<a class="btn btn--c" href="' . e($url(['pag' => $n > 1 ? $n : ''])) . '">' . $t . '</a>';
+    return '<nav class="paginas" aria-label="Páginas">' . $a($pag - 1, '← Anterior') . "<span>$pag de $pags</span>" . $a($pag + 1, 'Próxima →') . '</nav>';
+}
+
 function rodape(?array $u = null): void
 {
     ?></main>
 <?php if ($u): ?>
 <nav class="abas-baixo" aria-label="Atalhos do painel">
   <a href="index.php">Produtos</a>
-  <a class="abas-baixo__novo" href="produto.php">+ Novo</a>
+  <a href="ofertas.php">Ofertas</a>
+  <a class="abas-baixo__novo" href="lista.php">Lista</a>
   <a href="conta.php">Conta</a>
 </nav>
 <?php endif; ?>

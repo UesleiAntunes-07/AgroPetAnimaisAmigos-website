@@ -5,11 +5,13 @@ require __DIR__ . '/inc/app.php';
 require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/produtos.php';
 require __DIR__ . '/inc/imagem.php';
+require __DIR__ . '/inc/lista.php';
 $u = inicia_painel();
 
 $id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
 $dup = (int) ($_GET['duplicar'] ?? 0);
 $erros = [];
+$planilha = false; // produto que vem da lista do sistema da loja
 $vazio = ['id' => 0, 'codigo' => '', 'nome' => '', 'descricao' => '', 'categoria_id' => '', 'pet' => '', 'foto' => null, 'selo' => '', 'variacao' => '',
     'unidade' => 'un', 'passo' => 1, 'promo_ate' => '', 'destaque' => 0, 'esgotado' => 0, 'consulta' => 0, 'ativo' => 1, 'ordem' => 0, 'origem' => 'manual', 'sincronizado_em' => null];
 
@@ -17,9 +19,10 @@ if ($id) {
     $p = um('SELECT * FROM produtos WHERE id = ?', [$id]);
     if (!$p) { avisa('Esse produto não existe mais.', 'erro'); vai('index.php'); }
     $ops = opcoes_de($id);
+    $planilha = $p['origem'] === 'planilha';
 } elseif ($dup && ($orig = um('SELECT * FROM produtos WHERE id = ?', [$dup]))) {
-    $p = array_merge($orig, ['id' => 0, 'codigo' => proximo_codigo(), 'nome' => $orig['nome'] . ' (cópia)', 'origem' => 'manual', 'externo_id' => null, 'sincronizado_em' => null]);
-    $ops = array_map(fn($o) => array_merge($o, ['id' => 0, 'codigo' => null]), opcoes_de($dup));
+    $p = array_merge($orig, ['id' => 0, 'codigo' => proximo_codigo(), 'nome' => $orig['nome'] . ' (cópia)', 'origem' => 'manual', 'externo_id' => null, 'sincronizado_em' => null, 'nome_loja' => null, 'na_lista' => 1]);
+    $ops = array_map(fn($o) => array_merge($o, ['id' => 0, 'codigo' => null, 'loja_codigo' => null]), opcoes_de($dup));
 } else {
     $p = $vazio + ['codigo' => proximo_codigo()];
     $p['codigo'] = proximo_codigo();
@@ -28,6 +31,8 @@ if ($id) {
 
 if (post()) {
     confere_token();
+    $antes = $p; $daLista = [];
+    foreach ($ops as $o) if (!empty($o['loja_codigo'])) $daLista[(int) $o['id']] = $o;
     $p = array_merge($p, [
         'nome' => texto($_POST['nome'] ?? '', 140),
         'codigo' => texto($_POST['codigo'] ?? '', 40),
@@ -52,10 +57,20 @@ if (post()) {
         $linha = ['id' => (int) ($l['id'] ?? 0), 'nome' => texto($l['nome'] ?? '', 40), 'codigo' => texto($l['codigo'] ?? '', 60),
             'preco' => le_valor($l['preco'] ?? ''), 'promo' => le_valor($l['promo'] ?? ''), 'estoque' => le_valor($l['estoque'] ?? '')];
         if ($linha['nome'] === '' && $linha['preco'] === null && $linha['promo'] === null && $linha['codigo'] === '') continue;
+        // preço, estoque e código do que vem da lista só mudam pela lista
+        if ($l = $daLista[$linha['id']] ?? null) { $linha = array_merge($linha, ['preco' => (float) $l['preco'], 'estoque' => $l['estoque'] === null ? null : (float) $l['estoque'], 'codigo' => (string) $l['codigo'], 'loja_codigo' => $l['loja_codigo']]); unset($daLista[$linha['id']]); }
         $ops[] = $linha;
     }
 
     if (!$ops && $p['consulta']) $ops[] = ['id' => 0, 'nome' => '', 'codigo' => '', 'preco' => 0.0, 'promo' => null, 'estoque' => null];
+    foreach ($daLista as $l) $ops[] = array_merge($l, ['preco' => (float) $l['preco'], 'promo' => null, 'estoque' => $l['estoque'] === null ? null : (float) $l['estoque'], 'codigo' => (string) $l['codigo']]);
+    if ($planilha) {
+        $auto = nome_bonito((string) $p['nome_loja']);
+        if ($p['nome'] === '') $p['nome'] = $auto; // apagou o nome: volta ao da lista
+        $p['nome_manual'] = $p['nome'] === $auto ? 0 : 1;
+        if ((int) $p['categoria_id'] !== (int) $antes['categoria_id']) $p['cat_manual'] = 1;
+        $p['codigo'] = $antes['codigo'];
+    }
     if ($p['nome'] === '') $erros[] = 'Escreva o nome do produto.';
     if (!$ops) $erros[] = 'Coloque o preço do produto.';
     foreach ($ops as $i => $o) {
@@ -65,7 +80,7 @@ if (post()) {
         if ($o['promo'] !== null && $o['preco'] && $o['promo'] >= $o['preco']) $erros[] = "O preço de oferta$n precisa ser menor que o preço normal.";
         if ($o['estoque'] !== null && $o['estoque'] < 0) $erros[] = "O estoque$n não pode ser negativo.";
     }
-    if ($p['codigo'] !== '' && um('SELECT id FROM produtos WHERE codigo = ? AND id <> ?', [$p['codigo'], $id])) $erros[] = 'Esse código já é de outro produto.';
+    if (!$planilha && $p['codigo'] !== '' && um('SELECT id FROM produtos WHERE codigo = ? AND id <> ?', [$p['codigo'], $id])) $erros[] = 'Esse código já é de outro produto.';
     if ($p['categoria_id'] && !um('SELECT id FROM categorias WHERE id = ?', [$p['categoria_id']])) $p['categoria_id'] = null;
     if (!$erros && $p['consulta']) foreach ($ops as &$o) { $o['preco'] = $o['preco'] ?? 0; } unset($o);
 
@@ -87,6 +102,7 @@ if (post()) {
                 exe('INSERT INTO produtos (codigo, nome, descricao, categoria_id, pet, foto, selo, variacao, unidade, passo, promo_ate, destaque, esgotado, consulta, ativo, ordem, atualizado_em, criado_em, origem) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [...$campos, agora(), 'manual']);
                 $id = (int) db()->lastInsertId();
             }
+            if ($planilha) exe('UPDATE produtos SET nome_manual = ?, cat_manual = ? WHERE id = ?', [$p['nome_manual'], $p['cat_manual'], $id]);
             grava_opcoes($id, $ops);
             db()->commit();
         } catch (Throwable $ex) {
@@ -109,14 +125,15 @@ $titulo = $id ? 'Editar produto' : 'Novo produto';
 topo($titulo, $u, 'produtos');
 $campoOp = function (int $i, array $o): string {
     $v = fn($k) => e($o[$k] ?? '');
+    $trava = !empty($o['loja_codigo']) ? ' readonly class="travado"' : '';
     return '<div class="op" data-op>
       <input type="hidden" name="op[' . $i . '][id]" value="' . (int) ($o['id'] ?? 0) . '">
       <label class="campo op__nome"><span>Opção</span><input name="op[' . $i . '][nome]" value="' . $v('nome') . '" maxlength="40" placeholder="Ex.: 15 kg"></label>
-      <label class="campo"><span>Preço</span><input name="op[' . $i . '][preco]" value="' . e(preco_br($o['preco'] ?? null)) . '" inputmode="decimal" placeholder="0,00"></label>
+      <label class="campo"><span>Preço</span><input name="op[' . $i . '][preco]" value="' . e(preco_br($o['preco'] ?? null)) . '"' . $trava . ' inputmode="decimal" placeholder="0,00"></label>
       <label class="campo"><span>Oferta</span><input name="op[' . $i . '][promo]" value="' . e(preco_br($o['promo'] ?? null)) . '" inputmode="decimal" placeholder="opcional"></label>
-      <label class="campo"><span>Estoque</span><input name="op[' . $i . '][estoque]" value="' . e(num_br($o['estoque'] ?? null)) . '" inputmode="decimal" placeholder="opcional"></label>
-      <label class="campo op__cod"><span>Código de barras / SKU</span><input name="op[' . $i . '][codigo]" value="' . $v('codigo') . '" maxlength="60" placeholder="opcional"></label>
-      <button class="op__tirar" type="button" data-tira-op aria-label="Remover esta opção">Remover</button>
+      <label class="campo"><span>Estoque</span><input name="op[' . $i . '][estoque]" value="' . e(num_br($o['estoque'] ?? null)) . '"' . $trava . ' inputmode="decimal" placeholder="opcional"></label>
+      <label class="campo op__cod"><span>Código de barras / SKU</span><input name="op[' . $i . '][codigo]" value="' . $v('codigo') . '"' . $trava . ' maxlength="60" placeholder="opcional"></label>
+      ' . ($trava ? '<p class="sub op__nota">Preço e estoque vêm da lista</p>' : '<button class="op__tirar" type="button" data-tira-op aria-label="Remover esta opção">Remover</button>') . '
     </div>';
 };
 ?>
@@ -146,14 +163,15 @@ $campoOp = function (int $i, array $o): string {
 
   <section class="cartao">
     <h2>Informações</h2>
-    <label class="campo"><span>Nome do produto</span><input name="nome" value="<?= e($p['nome']) ?>" required maxlength="140" placeholder="Ex.: Ração Premium Cães Adultos"></label>
+    <label class="campo"><span>Nome do produto</span><input name="nome" value="<?= e($p['nome']) ?>" <?= $planilha ? '' : ' required' ?> maxlength="140" placeholder="Ex.: Ração Premium Cães Adultos"></label>
+    <?php if ($planilha): ?><p class="sub">No sistema da loja: <b><?= e($p['nome_loja']) ?></b>. Pode trocar à vontade que a lista não desfaz. Se apagar, volta ao nome automático.</p><?php endif; ?>
     <div class="grade2">
       <label class="campo"><span>Categoria</span>
         <select name="categoria_id"><option value="">Sem categoria</option>
           <?php foreach ($cats as $c): ?><option value="<?= (int) $c['id'] ?>"<?= (int) $p['categoria_id'] === (int) $c['id'] ? ' selected' : '' ?>><?= e($c['nome']) ?></option><?php endforeach; ?>
         </select>
       </label>
-      <label class="campo"><span>Código no site</span><input name="codigo" value="<?= e($p['codigo']) ?>" maxlength="40"></label>
+      <label class="campo"><span>Código no site</span><input name="codigo" value="<?= e($p['codigo']) ?>" maxlength="40"<?= $planilha ? ' readonly class="travado"' : '' ?>></label>
     </div>
     <fieldset class="campo"><legend>Para quem</legend>
       <div class="opcoes-linha">
@@ -198,12 +216,12 @@ $campoOp = function (int $i, array $o): string {
 
   <section class="cartao">
     <h2>No site</h2>
-    <label class="check grande"><input type="checkbox" name="ativo"<?= $p['ativo'] ? ' checked' : '' ?>> <span><b>Publicado</b><small>Aparece na vitrine do site</small></span></label>
+    <label class="check grande"><input type="checkbox" name="ativo"<?= $p['ativo'] ? ' checked' : '' ?>> <span><b>Pode aparecer no site</b><small><?= $planilha ? 'Sai sozinho quando acabar o estoque. Desmarque para esconder sempre' : 'Aparece na vitrine do site' ?></small></span></label>
     <label class="check grande"><input type="checkbox" name="destaque"<?= $p['destaque'] ? ' checked' : '' ?>> <span><b>Destaque</b><small>Aparece entre os primeiros</small></span></label>
     <label class="check grande"><input type="checkbox" name="esgotado"<?= $p['esgotado'] ? ' checked' : '' ?>> <span><b>Esgotado</b><small>Fica no site, mas não dá para pôr no carrinho</small></span></label>
     <label class="check grande"><input type="checkbox" name="consulta"<?= $p['consulta'] ? ' checked' : '' ?>> <span><b>Preço sob consulta</b><small>Mostra "Consultar" no lugar do preço (ex.: medicamentos)</small></span></label>
     <label class="campo curto"><span>Ordem <small>(menor aparece antes)</small></span><input name="ordem" type="number" value="<?= (int) $p['ordem'] ?>" min="-999" max="999"></label>
-    <?php if ($p['origem'] !== 'manual'): ?><p class="sub">Veio da integração<?= $p['sincronizado_em'] ? ', atualizado em ' . e(date('d/m H:i', strtotime((string) $p['sincronizado_em']))) : '' ?>. Foto, descrição e oferta continuam sendo suas.</p><?php endif; ?>
+    <?php if ($p['origem'] === 'integracao'): ?><p class="sub">Veio da integração<?= $p['sincronizado_em'] ? ', atualizado em ' . e(date('d/m H:i', strtotime((string) $p['sincronizado_em']))) : '' ?>. Foto, descrição e oferta continuam sendo suas.</p><?php endif; ?>
   </section>
 
   <div class="barra-salvar">
@@ -212,12 +230,12 @@ $campoOp = function (int $i, array $o): string {
   </div>
 </form>
 
-<?php if ($id): ?>
+<?php if ($id && !($planilha && $p['na_lista'])): ?>
 <details class="confirma-inline excluir">
   <summary class="btn btn--perigo-claro">Excluir produto</summary>
   <form method="post" action="acoes.php">
     <?= campo_token() ?><input type="hidden" name="acao" value="excluir"><input type="hidden" name="id" value="<?= (int) $id ?>">
-    <p>Excluir “<?= e($p['nome']) ?>”? Ele sai do site e do painel, e não dá para desfazer. Para tirar só do site, desmarque “Publicado”.</p>
+    <p>Excluir “<?= e($p['nome']) ?>”? Ele sai do site e do painel, e não dá para desfazer. Para tirar só do site, desmarque “Pode aparecer no site”.</p>
     <button class="btn btn--perigo" type="submit">Sim, excluir</button>
   </form>
 </details>

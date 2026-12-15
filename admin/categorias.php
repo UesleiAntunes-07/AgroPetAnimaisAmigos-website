@@ -28,10 +28,20 @@ if (post()) {
             [$lista[$pos], $lista[$alvo]] = [$lista[$alvo], $lista[$pos]];
             foreach ($lista as $i => $c) exe('UPDATE categorias SET ordem = ? WHERE id = ?', [$i, $c['id']]);
         }
+    } elseif ($acao === 'site') {
+        foreach (categorias() as $c) exe('UPDATE categorias SET no_site = ?, consulta = ? WHERE id = ?', [isset($_POST['no_site'][$c['id']]) ? 1 : 0, isset($_POST['consulta'][$c['id']]) ? 1 : 0, $c['id']]);
+        avisa('Site atualizado.');
+    } elseif ($acao === 'mapa') {
+        foreach (todos('SELECT nome, categoria_id FROM categorias_loja') as $i => $l) {
+            $novo = (int) ($_POST['mapa'][md5($l['nome'])] ?? 0);
+            if (!$novo || $novo === (int) $l['categoria_id'] || !um('SELECT id FROM categorias WHERE id = ?', [$novo])) continue;
+            exe('UPDATE categorias_loja SET categoria_id = ? WHERE nome = ?', [$novo, $l['nome']]);
+        }
+        avisa('Salvo. Vale a partir da próxima lista que você enviar.');
     } elseif ($acao === 'excluir' && $id) {
         $n = um('SELECT COUNT(*) n FROM produtos WHERE categoria_id = ?', [$id]);
         if ((int) $n['n'] > 0) avisa('Essa categoria tem produtos. Mude os produtos de categoria antes de excluir.', 'erro');
-        else { exe('DELETE FROM categorias WHERE id = ?', [$id]); avisa('Categoria excluída.'); }
+        else { exe('DELETE FROM categorias WHERE id = ?', [$id]); exe('DELETE FROM categorias_loja WHERE categoria_id = ?', [$id]); avisa('Categoria excluída.'); }
     }
     marca_catalogo();
     vai('categorias.php');
@@ -69,4 +79,21 @@ topo('Categorias', $u, 'categorias');
   </li>
   <?php endforeach; ?>
 </ul>
+<form method="post" class="cartao">
+  <?= campo_token() ?><input type="hidden" name="acao" value="site">
+  <h2>O que aparece no site</h2>
+  <p class="sub">“Sob consulta” mostra os produtos sem preço e fora do carrinho.</p>
+  <div class="tabela-cats"><div class="tc tc--cab"><span>Categoria</span><span>No site</span><span>Sob consulta</span></div>
+  <?php foreach ($cats as $c): $cid = (int) $c['id']; ?><div class="tc"><span><b><?= e($c['nome']) ?></b></span>
+    <label><input type="checkbox" name="no_site[<?= $cid ?>]" aria-label="Mostrar <?= e($c['nome']) ?> no site"<?= $c['no_site'] ? ' checked' : '' ?>></label>
+    <label><input type="checkbox" name="consulta[<?= $cid ?>]" aria-label="<?= e($c['nome']) ?> sob consulta"<?= $c['consulta'] ? ' checked' : '' ?>></label></div><?php endforeach; ?></div>
+  <button class="btn btn--p" type="submit">Salvar</button>
+</form>
+<?php if ($doSistema = todos('SELECT * FROM categorias_loja ORDER BY nome')): ?>
+<details class="cartao dobra"><summary><h2>Categorias do sistema da loja</h2></summary>
+  <form method="post" class="form"><?= campo_token() ?><input type="hidden" name="acao" value="mapa">
+  <p class="sub">Em qual categoria do site entra cada categoria que vem na lista.</p>
+  <?php foreach ($doSistema as $l): ?><label class="campo"><span><?= e($l['nome']) ?></span><select name="mapa[<?= md5($l['nome']) ?>]"><?php foreach ($cats as $c): ?><option value="<?= (int) $c['id'] ?>"<?= (int) $c['id'] === (int) $l['categoria_id'] ? ' selected' : '' ?>><?= e($c['nome']) ?></option><?php endforeach; ?></select></label><?php endforeach; ?>
+  <button class="btn btn--p" type="submit">Salvar</button></form></details>
+<?php endif; ?>
 <?php rodape($u);

@@ -18,6 +18,8 @@ $responde = function (int $status, array $corpo): never { http_response_code($st
 
 if (!instalado()) $responde(503, ['erro' => 'Painel não instalado.']);
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $responde(405, ['erro' => 'Use POST.']);
+require_once dirname(__DIR__) . '/inc/banco.php';
+migra();
 if (!integracao_ligada()) $responde(403, ['erro' => 'Integração desligada no painel.']);
 
 $cab = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';

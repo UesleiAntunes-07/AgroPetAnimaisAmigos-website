@@ -94,3 +94,30 @@ function categorias_iniciais(PDO $pdo): void
     $st = $pdo->prepare('INSERT INTO categorias (slug, nome, ordem) VALUES (?, ?, ?)');
     foreach (['Rações', 'Petiscos', 'Higiene', 'Acessórios', 'Brinquedos', 'Saúde'] as $i => $nome) $st->execute([slug($nome), $nome, $i]);
 }
+
+/** Atualiza bancos já instalados. Cada passo roda uma vez só; repetir não faz mal. */
+function migra(): void
+{
+    $v = (int) ajuste('versao_banco', '1');
+    if ($v >= 2) return;
+    $pdo = db();
+    foreach ([
+        'ALTER TABLE categorias ADD COLUMN no_site TINYINT NOT NULL DEFAULT 1',
+        'ALTER TABLE categorias ADD COLUMN consulta TINYINT NOT NULL DEFAULT 0',
+        'ALTER TABLE produtos ADD COLUMN nome_loja VARCHAR(200) NULL',
+        'ALTER TABLE produtos ADD COLUMN nome_manual TINYINT NOT NULL DEFAULT 0',
+        'ALTER TABLE produtos ADD COLUMN cat_manual TINYINT NOT NULL DEFAULT 0',
+        'ALTER TABLE produtos ADD COLUMN na_lista TINYINT NOT NULL DEFAULT 1',
+        'ALTER TABLE produtos ADD COLUMN subcategoria VARCHAR(80) NULL',
+        'ALTER TABLE opcoes ADD COLUMN loja_codigo VARCHAR(40) NULL',
+        'CREATE INDEX idx_opcoes_loja ON opcoes (loja_codigo)',
+        'CREATE INDEX idx_opcoes_produto ON opcoes (produto_id)',
+    ] as $sql) {
+        try { $pdo->exec($sql); } catch (PDOException $e) {
+            if (!preg_match('/duplicate (column|key)|already exists/i', $e->getMessage())) throw $e;
+        }
+    }
+    $mysql = cfg('driver') !== 'sqlite';
+    $pdo->exec('CREATE TABLE IF NOT EXISTS categorias_loja (nome VARCHAR(100) NOT NULL PRIMARY KEY, categoria_id ' . ($mysql ? 'INT UNSIGNED' : 'INTEGER') . ' NULL)' . ($mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : ''));
+    salva_ajuste('versao_banco', '2');
+}

@@ -6,125 +6,90 @@ require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/produtos.php';
 $u = inicia_painel();
 
+$situacoes = [
+    '' => ['Todos', '1 = 1'],
+    'site' => ['No site', sql_visivel()],
+    'oferta' => ['Em oferta', sql_visivel() . ' AND ' . sql_oferta()],
+    'foto' => ['Sem foto', sql_visivel() . ' AND p.foto IS NULL'],
+    'esgotados' => ['Sem estoque', sql_sem_estoque()],
+    'pausados' => ['Escondidos', 'p.ativo = 0'],
+];
 $q = texto($_GET['q'] ?? '', 80);
-$f = in_array($_GET['f'] ?? '', ['oferta', 'sem', 'esgotados', 'pausados'], true) ? $_GET['f'] : '';
+$f = isset($situacoes[$_GET['f'] ?? '']) ? (string) ($_GET['f'] ?? '') : '';
 $cat = (int) ($_GET['cat'] ?? 0);
+$pag = max(1, (int) ($_GET['pag'] ?? 1));
 
-$where = []; $par = [];
-if ($q !== '') { $where[] = '(p.nome LIKE ? OR p.codigo LIKE ? OR EXISTS (SELECT 1 FROM opcoes x WHERE x.produto_id = p.id AND x.codigo LIKE ?))'; array_push($par, "%$q%", "%$q%", "%$q%"); }
-if ($cat) { $where[] = 'p.categoria_id = ?'; $par[] = $cat; }
-if ($f === 'pausados') $where[] = 'p.ativo = 0';
-$sql = 'SELECT p.*, c.nome AS cat_nome FROM produtos p LEFT JOIN categorias c ON c.id = p.categoria_id' . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY p.ativo DESC, p.atualizado_em DESC';
-$prods = todos($sql, $par);
-$ops = [];
-foreach (todos('SELECT * FROM opcoes ORDER BY ordem, id') as $o) $ops[(int) $o['produto_id']][] = $o;
-
-$total = ['todos' => 0, 'oferta' => 0, 'esgotados' => 0, 'pausados' => 0];
-$lista = [];
-foreach ($prods as $p) {
-    $os = $ops[(int) $p['id']] ?? [];
-    $oferta = false; foreach ($os as $o) if (em_oferta($p, $o)) $oferta = true;
-    $esg = produto_esgotado($p, $os);
-    $p['_ops'] = $os; $p['_oferta'] = $oferta && !$p['consulta']; $p['_esg'] = $esg;
-    if ($f === 'oferta' && !$p['_oferta']) continue;
-    if ($f === 'sem' && $p['_oferta']) continue;
-    if ($f === 'esgotados' && !$esg) continue;
-    $lista[] = $p;
+$onde = $situacoes[$f][1]; $par = [];
+foreach (preg_split('/\s+/', $q, -1, PREG_SPLIT_NO_EMPTY) as $t) {
+    $onde .= ' AND (p.nome LIKE ? OR p.nome_loja LIKE ? OR p.codigo = ? OR EXISTS (SELECT 1 FROM opcoes b WHERE b.produto_id = p.id AND b.codigo LIKE ?))';
+    array_push($par, "%$t%", "%$t%", $t, "$t%");
 }
-// contadores sem filtro de situação
-foreach (todos('SELECT * FROM produtos') as $p) {
-    $os = $ops[(int) $p['id']] ?? [];
-    $total['todos']++;
-    if (!$p['ativo']) $total['pausados']++;
-    if (produto_esgotado($p, $os)) $total['esgotados']++;
-    foreach ($os as $o) if (em_oferta($p, $o) && !$p['consulta']) { $total['oferta']++; break; }
-}
-$cats = categorias();
-$link = fn(array $mudar) => 'index.php?' . http_build_query(array_filter(array_merge(['q' => $q, 'f' => $f, 'cat' => $cat ?: ''], $mudar), fn($v) => $v !== '' && $v !== 0));
+if ($cat) { $onde .= ' AND p.categoria_id = ?'; $par[] = $cat; }
+$achados = conta($onde, $par); $por = 40; $pags = max(1, (int) ceil($achados / $por)); $pag = min($pag, $pags);
+$lista = todos('SELECT p.*, c.nome AS cat_nome, COALESCE(c.no_site, 1) AS cat_site, COALESCE(c.consulta, 0) AS cat_consulta,
+    (CASE WHEN ' . sql_visivel() . ' THEN 1 ELSE 0 END) AS visivel, (CASE WHEN ' . sql_oferta() . ' THEN 1 ELSE 0 END) AS oferta, (CASE WHEN ' . sql_sem_estoque() . ' THEN 1 ELSE 0 END) AS sem_estoque'
+    . JUNTA . "WHERE $onde ORDER BY (CASE WHEN p.codigo = ? THEN 0 ELSE 1 END), visivel DESC, p.nome LIMIT $por OFFSET " . ($pag - 1) * $por, [...$par, $q]);
+$ops = opcoes_dos(array_column($lista, 'id'));
+$n = array_map(fn($s) => conta($s[1]), $situacoes);
+$link = fn(array $mudar = []) => 'index.php?' . http_build_query(array_filter(array_merge(['q' => $q, 'f' => $f, 'cat' => $cat ?: '', 'pag' => $pag > 1 ? $pag : ''], $mudar), fn($v) => $v !== ''));
 
 topo('Produtos', $u, 'produtos');
 ?>
 <div class="cab-pag">
-  <div>
-    <h1>Produtos</h1>
-    <p class="sub"><?= $total['todos'] ?> cadastrados · <?= $total['oferta'] ?> em oferta agora</p>
-  </div>
-  <a class="btn btn--p" href="produto.php">+ Novo produto</a>
+  <div><h1>Produtos</h1><p class="sub"><?= $n['site'] ?> no site · <?= $n['oferta'] ?> em oferta · <?= $n[''] ?> no painel</p></div>
+  <div class="linha-botoes"><a class="btn btn--p" href="lista.php">Atualizar lista</a><a class="btn btn--c" href="produto.php">+ Novo</a></div>
 </div>
 
 <form class="busca" method="get" role="search">
   <input type="search" name="q" value="<?= e($q) ?>" placeholder="Buscar por nome ou código" aria-label="Buscar produto">
   <?php if ($f): ?><input type="hidden" name="f" value="<?= e($f) ?>"><?php endif; ?>
-  <select name="cat" aria-label="Categoria" data-envia>
-    <option value="">Todas as categorias</option>
-    <?php foreach ($cats as $c): ?><option value="<?= (int) $c['id'] ?>"<?= $cat === (int) $c['id'] ? ' selected' : '' ?>><?= e($c['nome']) ?></option><?php endforeach; ?>
+  <select name="cat" aria-label="Categoria" data-envia><option value="">Todas as categorias</option>
+    <?php foreach (categorias() as $c): ?><option value="<?= (int) $c['id'] ?>"<?= $cat === (int) $c['id'] ? ' selected' : '' ?>><?= e($c['nome']) ?></option><?php endforeach; ?>
   </select>
   <button class="btn btn--c" type="submit">Buscar</button>
 </form>
-
 <nav class="filtros" aria-label="Situação">
-  <?php foreach (['' => ['Todos', $total['todos']], 'oferta' => ['Em oferta', $total['oferta']], 'sem' => ['Sem oferta', $total['todos'] - $total['oferta']], 'esgotados' => ['Esgotados', $total['esgotados']], 'pausados' => ['Pausados', $total['pausados']]] as $k => [$t, $n]): ?>
-    <a class="chip" href="<?= e($link(['f' => $k])) ?>"<?= $f === $k ? ' aria-current="true"' : '' ?>><?= $t ?> <b><?= $n ?></b></a>
-  <?php endforeach; ?>
+  <?php foreach ($situacoes as $k => [$t]): ?><a class="chip" href="<?= e($link(['f' => $k, 'pag' => ''])) ?>"<?= $f === $k ? ' aria-current="true"' : '' ?>><?= $t ?> <b><?= $n[$k] ?></b></a><?php endforeach; ?>
 </nav>
 
-<details class="semana">
-  <summary>Ações da semana</summary>
-  <div class="semana__corpo">
-    <form method="post" action="acoes.php" class="linha-form">
-      <?= campo_token() ?><input type="hidden" name="acao" value="validade">
-      <label class="campo"><span>Todas as ofertas valem até</span><input type="date" name="data" value="<?= e(proximo_dia(6)) ?>" required></label>
-      <button class="btn btn--v" type="submit">Aplicar</button>
-    </form>
-    <details class="confirma-inline">
-      <summary class="btn btn--c">Encerrar todas as ofertas</summary>
-      <form method="post" action="acoes.php">
-        <?= campo_token() ?><input type="hidden" name="acao" value="encerrar">
-        <p>Isso apaga o preço de oferta de todos os produtos. Os preços normais continuam.</p>
-        <button class="btn btn--perigo" type="submit">Sim, encerrar ofertas</button>
-      </form>
-    </details>
-  </div>
-</details>
-
-<?php if (!$lista): ?>
+<?php if (!$lista): $vazio = !$n['']; ?>
   <section class="vazio">
     <img src="../assets/gato.webp" width="140" height="180" alt="">
-    <h2><?= $total['todos'] ? 'Nenhum produto com esse filtro' : 'Nenhum produto cadastrado ainda' ?></h2>
-    <p><?= $total['todos'] ? 'Tente outra busca ou limpe os filtros.' : 'Cadastre o primeiro produto e ele aparece na vitrine do site.' ?></p>
-    <a class="btn btn--p" href="<?= $total['todos'] ? 'index.php' : 'produto.php' ?>"><?= $total['todos'] ? 'Limpar filtros' : '+ Cadastrar produto' ?></a>
+    <h2><?= $vazio ? 'Nenhum produto ainda' : 'Nenhum produto com esse filtro' ?></h2>
+    <p><?= $vazio ? 'Envie a lista do sistema da loja e todos entram de uma vez.' : 'Tente outra busca ou limpe os filtros.' ?></p>
+    <a class="btn btn--p" href="<?= $vazio ? 'lista.php' : 'index.php' ?>"><?= $vazio ? 'Enviar a lista' : 'Limpar filtros' ?></a>
   </section>
 <?php else: ?>
 <ul class="lista">
   <?php foreach ($lista as $p):
-    $o = $p['_ops'][0] ?? null;
-    $min = null; $minPromo = null;
-    foreach ($p['_ops'] as $op) { $pr = em_oferta($p, $op) ? (float) $op['promo'] : (float) $op['preco']; if ($min === null || $pr < $min) { $min = $pr; $minPromo = em_oferta($p, $op) ? (float) $op['preco'] : null; } }
-    $venceu = $p['promo_ate'] && $p['promo_ate'] < date('Y-m-d');
+    $os = $ops[(int) $p['id']] ?? []; $consulta = $p['consulta'] || $p['cat_consulta'];
+    $min = null; $de = null;
+    foreach ($os as $o) { $of = em_oferta($p, $o); $pr = (float) ($of ? $o['promo'] : $o['preco']); if ($min === null || $pr < $min) { $min = $pr; $de = $of ? (float) $o['preco'] : null; } }
+    $planilha = $p['origem'] === 'planilha';
+    $motivo = $p['visivel'] ? '' : (!$p['ativo'] ? 'Escondido por você' : (!$p['cat_site'] ? 'Categoria fora do site' : ($planilha && !$p['na_lista'] ? 'Saiu da lista' : ($p['sem_estoque'] ? 'Sem estoque' : ($min <= 0 ? 'Sem preço' : 'Falta a foto')))));
   ?>
-  <li class="item<?= $p['ativo'] ? '' : ' item--pausado' ?>">
+  <li class="item<?= $p['visivel'] ? '' : ' item--pausado' ?>">
     <a class="item__link" href="produto.php?id=<?= (int) $p['id'] ?>">
-      <span class="item__foto"><?php if ($p['foto']): ?><img src="uploads/<?= e($p['foto']) ?>" alt="" loading="lazy" width="72" height="72"><?php else: ?><img src="../assets/i-patinha.webp" alt="" width="72" height="72" class="sem-foto"><?php endif; ?></span>
+      <span class="item__foto"><?php if ($p['foto']): ?><img src="uploads/<?= e($p['foto']) ?>" alt="" loading="lazy" width="72" height="72"><?php else: ?><img src="../assets/i-patinha.webp" alt="" loading="lazy" width="72" height="72" class="sem-foto"><?php endif; ?></span>
       <span class="item__txt">
         <b><?= e($p['nome']) ?></b>
-        <small><?= e(implode(' · ', array_filter([$p['codigo'] ? 'cód. ' . $p['codigo'] : '', $p['cat_nome'] ?? '', count($p['_ops']) > 1 ? count($p['_ops']) . ' opções' : '']))) ?></small>
-        <span class="item__preco"><?php if ($p['consulta']): ?>Sob consulta<?php else: ?><?php if ($minPromo): ?><s><?= dinheiro($minPromo) ?></s> <?php endif; ?><?= count($p['_ops']) > 1 ? 'a partir de ' : '' ?><?= dinheiro($min) ?><?= $p['unidade'] === 'kg' ? '/kg' : '' ?><?php endif; ?></span>
+        <small><?= e(implode(' · ', array_filter([$p['codigo'] ? 'cód. ' . $p['codigo'] : '', $p['cat_nome'] ?? '', count($os) > 1 ? count($os) . ' opções' : (($os[0]['estoque'] ?? null) !== null ? 'estoque ' . num_br($os[0]['estoque']) : '')]))) ?></small>
+        <span class="item__preco"><?php if ($consulta): ?>Sob consulta<?php else: ?><?php if ($de): ?><s><?= dinheiro($de) ?></s> <?php endif; ?><?= count($os) > 1 ? 'a partir de ' : '' ?><?= dinheiro($min) ?><?= $p['unidade'] === 'kg' ? '/kg' : '' ?><?php endif; ?></span>
         <span class="selos">
-          <?php if (!$p['ativo']): ?><em class="selo selo--cinza">Pausado</em><?php endif; ?>
-          <?php if ($p['_oferta']): ?><em class="selo selo--laranja">Oferta<?= $p['promo_ate'] ? ' até ' . date('d/m', strtotime($p['promo_ate'])) : '' ?></em><?php elseif ($venceu): ?><em class="selo selo--cinza">Oferta vencida</em><?php endif; ?>
-          <?php if ($p['_esg']): ?><em class="selo selo--vermelho">Esgotado</em><?php endif; ?>
-          <?php if (!$p['foto']): ?><em class="selo selo--cinza">Sem foto</em><?php endif; ?>
+          <?php if ($motivo): ?><em class="selo selo--cinza"><?= $motivo ?></em><?php endif; ?>
+          <?php if ($p['oferta']): ?><em class="selo selo--laranja">Oferta<?= $p['promo_ate'] ? ' até ' . date('d/m', strtotime($p['promo_ate'])) : '' ?></em><?php endif; ?>
+          <?php if ($p['visivel'] && $p['sem_estoque']): ?><em class="selo selo--vermelho">Esgotado</em><?php endif; ?>
         </span>
       </span>
     </a>
     <form method="post" action="acoes.php" class="item__acao">
-      <?= campo_token() ?><input type="hidden" name="acao" value="alternar"><input type="hidden" name="id" value="<?= (int) $p['id'] ?>">
-      <input type="hidden" name="volta" value="<?= e($link([])) ?>">
-      <button class="interruptor" type="submit" role="switch" aria-checked="<?= $p['ativo'] ? 'true' : 'false' ?>" aria-label="<?= $p['ativo'] ? 'Publicado no site. Toque para pausar' : 'Pausado. Toque para publicar' ?>" title="<?= $p['ativo'] ? 'No site' : 'Fora do site' ?>"><i></i></button>
-      <small><?= $p['ativo'] ? 'No site' : 'Pausado' ?></small>
+      <?= campo_token() ?><input type="hidden" name="acao" value="alternar"><input type="hidden" name="id" value="<?= (int) $p['id'] ?>"><input type="hidden" name="volta" value="<?= e($link()) ?>">
+      <button class="interruptor" type="submit" role="switch" aria-checked="<?= $p['ativo'] ? 'true' : 'false' ?>" aria-label="Permitir no site: <?= e($p['nome']) ?>"><i></i></button>
+      <small><?= $p['ativo'] ? 'Permitido' : 'Escondido' ?></small>
     </form>
   </li>
   <?php endforeach; ?>
 </ul>
+<?= paginas($pag, $pags, $link) ?>
 <?php endif;
 rodape($u);

@@ -19,6 +19,8 @@ if (!instalado()) {
     exit;
 }
 try {
+    require_once __DIR__ . '/inc/banco.php';
+    migra();
     echo json_encode(catalogo_publico(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 } catch (Throwable $ex) {
     http_response_code(500);

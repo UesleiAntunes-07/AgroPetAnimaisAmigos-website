@@ -63,6 +63,8 @@ const LOJA = {
   };
 
   /* ---------- Catálogo ---------- */
+  // desenho mostrado enquanto o produto não tem foto
+  const DESENHO = { racoes: "i-racao", petiscos: "i-petisco", higiene: "i-banho", "coleiras-e-guias": "i-acessorios", acessorios: "i-acessorios", brinquedos: "i-acessorios", saude: "i-medicamentos" };
   async function carrega() {
     if (LOJA.CATALOGO_URL) {
       try {
@@ -84,7 +86,8 @@ const LOJA = {
     c.produtos = (c.produtos || []).filter((p) => p && p.id && p.ativo !== false && Array.isArray(p.opcoes) && p.opcoes.length);
     c.produtos.forEach((p) => {
       p.pet = p.pet || [];
-      p.foto = p.foto || "assets/i-patinha.webp";
+      p.semFoto = !p.foto;
+      p.foto = p.foto || `assets/${DESENHO[p.categoria] || "i-patinha"}.webp`;
       p.opcoes.forEach((o) => { o.preco = +o.preco || 0; o.promo = o.promo ? +o.promo : 0; o.esgotado = !!o.esgotado; });
       PROD.set(p.id, p);
     });
@@ -107,7 +110,7 @@ const LOJA = {
       if (ui.cat) l = l.filter((p) => p.categoria === ui.cat);
       if (q) l = l.filter((p) => norm([p.nome, p.marca, p.descricao, catNome(p.categoria), p.codigo].join(" ")).includes(q));
     }
-    return l.sort((a, b) => (a.esgotado ? 1 : 0) - (b.esgotado ? 1 : 0) || (b.destaque ? 1 : 0) - (a.destaque ? 1 : 0) || (a.ordem ?? 999) - (b.ordem ?? 999));
+    return l.sort((a, b) => (a.esgotado ? 1 : 0) - (b.esgotado ? 1 : 0) || (b.destaque ? 1 : 0) - (a.destaque ? 1 : 0) || (a.semFoto ? 1 : 0) - (b.semFoto ? 1 : 0) || (a.ordem ?? 999) - (b.ordem ?? 999));
   }
   const pets = (p) => (p.pet.length === 1 ? (p.pet[0] === "cao" ? " · Cães" : " · Gatos") : p.pet.length > 1 ? " · Cães e gatos" : "");
 
@@ -138,7 +141,7 @@ const LOJA = {
   function card(p) {
     const i = ui.escolha[p.id] ?? 0, o = p.opcoes[i] || p.opcoes[0];
     const desc = !p.consulta && emPromo(p, o) ? Math.round((1 - o.promo / o.preco) * 100) : 0;
-    return `<article class="prod${p.esgotado ? " prod--esgotado" : ""}" data-id="${esc(p.id)}">
+    return `<article class="prod${p.esgotado ? " prod--esgotado" : ""}${p.semFoto ? " prod--sem-foto" : ""}" data-id="${esc(p.id)}">
       <button class="prod__foto" type="button" data-ficha tabindex="-1" aria-hidden="true"><img src="${esc(p.foto)}" alt="" loading="lazy" width="480" height="480">${desc ? `<span class="prod__off">-${desc}%</span>` : ""}${p.selo && !p.esgotado ? `<span class="prod__selo">${esc(p.selo)}</span>` : ""}${p.esgotado ? `<span class="prod__esg">Esgotado</span>` : ""}</button>
       <div class="prod__info">
         <p class="prod__meta">${esc(catNome(p.categoria))}${pets(p)}</p>
@@ -408,7 +411,7 @@ const LOJA = {
     escolheAba(ui.aba === "ofertas" ? "todos" : "ofertas", true);
   });
   el.mais.addEventListener("click", () => {
-    const de = ui.limite; ui.limite += CEL.matches ? 6 : 8; desenha();
+    const de = ui.limite; ui.limite += CEL.matches ? 12 : 16; desenha();
     el.vitrine.children[de]?.querySelector("[data-ficha]:not([tabindex])")?.focus();
   });
   $$("[data-abre-carrinho]").forEach((b) => b.addEventListener("click", abreGaveta));

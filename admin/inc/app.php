@@ -160,6 +160,8 @@ function inicia_painel(bool $precisaLogin = true): ?array
 {
     cabecalhos_seguros();
     if (!instalado()) vai('instalar.php');
+    require_once __DIR__ . '/banco.php';
+    migra();
     inicia_sessao();
     return $precisaLogin ? exige_login() : null;
 }

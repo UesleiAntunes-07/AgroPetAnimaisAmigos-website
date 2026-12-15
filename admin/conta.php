@@ -26,6 +26,12 @@ topo('Conta', $u, 'conta');
 <div class="cab-pag"><div><h1>Conta</h1><p class="sub"><?= e($u['nome']) ?> · <?= e($u['email']) ?></p></div></div>
 
 <section class="cartao">
+  <h2>Categorias</h2>
+  <p class="sub">Escolha quais aparecem no site, quais ficam sob consulta e em que ordem.</p>
+  <a class="btn btn--c" href="categorias.php">Abrir categorias</a>
+</section>
+
+<section class="cartao">
   <h2>Trocar senha</h2>
   <?php if ($erro): ?><p class="aviso aviso--erro" role="alert"><?= e($erro) ?></p><?php endif; ?>
   <form method="post" class="form">

@@ -22,13 +22,40 @@ function produto_esgotado(array $p, array $ops): bool
     return true;
 }
 
-/** Próximo código livre (001, 002...). */
+/* ---------- As mesmas regras em SQL (listas grandes). Usam p = produtos e c = categorias ---------- */
+const JUNTA = ' FROM produtos p LEFT JOIN categorias c ON c.id = p.categoria_id ';
+/** Aparece no site? Produto da lista sai sozinho quando acaba o estoque ou some da lista. */
+function sql_visivel(): string
+{
+    $foto = ajuste('mostrar_sem_foto', '1') === '1' ? '' : ' AND p.foto IS NOT NULL';
+    return "(p.ativo = 1 AND COALESCE(c.no_site, 1) = 1 AND (p.origem <> 'planilha' OR (p.na_lista = 1$foto
+        AND EXISTS (SELECT 1 FROM opcoes v WHERE v.produto_id = p.id AND v.preco > 0 AND (v.estoque IS NULL OR v.estoque >= p.passo)))))";
+}
+function sql_oferta(): string
+{
+    return "(p.consulta = 0 AND COALESCE(c.consulta, 0) = 0 AND (p.promo_ate IS NULL OR p.promo_ate >= '" . date('Y-m-d') . "')
+        AND EXISTS (SELECT 1 FROM opcoes f WHERE f.produto_id = p.id AND f.promo > 0 AND f.promo < f.preco))";
+}
+function sql_sem_estoque(): string
+{
+    return "(p.esgotado = 1 OR NOT EXISTS (SELECT 1 FROM opcoes s WHERE s.produto_id = p.id AND (s.estoque IS NULL OR s.estoque >= p.passo)))";
+}
+function conta(string $onde, array $par = []): int { return (int) um('SELECT COUNT(*) n' . JUNTA . 'WHERE ' . $onde, $par)['n']; }
+/** Opções de vários produtos de uma vez, agrupadas por produto. */
+function opcoes_dos(array $ids): array
+{
+    if (!$ids) return [];
+    $r = [];
+    foreach (todos('SELECT * FROM opcoes WHERE produto_id IN (' . implode(',', array_map('intval', $ids)) . ') ORDER BY ordem, id') as $o) $r[(int) $o['produto_id']][] = $o;
+    return $r;
+}
+
+/** Próximo código livre para produto cadastrado à mão (M001, M002...). Os da lista usam o código do sistema. */
 function proximo_codigo(): string
 {
-    $r = todos("SELECT codigo FROM produtos WHERE codigo IS NOT NULL AND codigo <> ''");
     $max = 0;
-    foreach ($r as $l) if (ctype_digit($l['codigo'])) $max = max($max, (int) $l['codigo']);
-    return str_pad((string) ($max + 1), 3, '0', STR_PAD_LEFT);
+    foreach (todos("SELECT codigo FROM produtos WHERE codigo LIKE 'M%'") as $l) if (ctype_digit(substr($l['codigo'], 1))) $max = max($max, (int) substr($l['codigo'], 1));
+    return 'M' . str_pad((string) ($max + 1), 3, '0', STR_PAD_LEFT);
 }
 
 /** Grava as opções do produto (apaga as antigas e cria de novo, mantendo ids de integração). */
@@ -37,10 +64,10 @@ function grava_opcoes(int $pid, array $linhas): void
     $antigas = [];
     foreach (opcoes_de($pid) as $o) $antigas[(int) $o['id']] = $o;
     exe('DELETE FROM opcoes WHERE produto_id = ?', [$pid]);
-    $st = db()->prepare('INSERT INTO opcoes (produto_id, nome, codigo, preco, promo, estoque, ordem, externo_id, sincronizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $st = db()->prepare('INSERT INTO opcoes (produto_id, nome, codigo, preco, promo, estoque, ordem, externo_id, sincronizado_em, loja_codigo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     foreach (array_values($linhas) as $i => $l) {
         $velha = $antigas[(int) ($l['id'] ?? 0)] ?? null;
-        $st->execute([$pid, $l['nome'], $l['codigo'] ?: null, $l['preco'], $l['promo'], $l['estoque'], $i, $velha['externo_id'] ?? null, $velha['sincronizado_em'] ?? null]);
+        $st->execute([$pid, $l['nome'], $l['codigo'] ?: null, $l['preco'], $l['promo'], $l['estoque'], $i, $velha['externo_id'] ?? null, $velha['sincronizado_em'] ?? null, $velha['loja_codigo'] ?? null]);
     }
 }
 
@@ -51,11 +78,8 @@ function catalogo_publico(): array
     $cats = categorias();
     $porId = [];
     foreach ($cats as $c) $porId[(int) $c['id']] = $c['slug'];
-    $prods = todos('SELECT * FROM produtos WHERE ativo = 1 ORDER BY ordem, nome');
-    $ops = [];
-    if ($prods) {
-        foreach (todos('SELECT o.* FROM opcoes o JOIN produtos p ON p.id = o.produto_id WHERE p.ativo = 1 ORDER BY o.ordem, o.id') as $o) $ops[(int) $o['produto_id']][] = $o;
-    }
+    $prods = todos('SELECT p.*, COALESCE(c.consulta, 0) AS cat_consulta' . JUNTA . 'WHERE ' . sql_visivel() . ' ORDER BY p.ordem, COALESCE(c.ordem, 999), p.nome');
+    $ops = opcoes_dos(array_column($prods, 'id'));
     $saida = [];
     foreach ($prods as $p) {
         $lista = $ops[(int) $p['id']] ?? [];
@@ -75,7 +99,7 @@ function catalogo_publico(): array
             'promo_ate' => $p['promo_ate'] ?: null,
             'destaque' => (bool) $p['destaque'],
             'esgotado' => produto_esgotado($p, $lista),
-            'consulta' => (bool) $p['consulta'],
+            'consulta' => $p['consulta'] || $p['cat_consulta'],
             'ordem' => (int) $p['ordem'],
             'opcoes' => array_map(fn($o) => [
                 'nome' => $o['nome'],

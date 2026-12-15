@@ -11,7 +11,8 @@ confere_token();
 $acao = $_POST['acao'] ?? '';
 $id = (int) ($_POST['id'] ?? 0);
 $volta = (string) ($_POST['volta'] ?? 'index.php');
-if (!preg_match('/^index\.php(\?[\w=&%.+-]*)?$/', $volta)) $volta = 'index.php';
+if (in_array($acao, ['validade', 'encerrar'], true)) $volta = 'ofertas.php';
+if ($volta !== 'ofertas.php' && !preg_match('/^index\.php(\?[\w=&%.+-]*)?$/', $volta)) $volta = 'index.php';
 
 switch ($acao) {
     case 'alternar':
@@ -19,7 +20,7 @@ switch ($acao) {
         if ($p) {
             exe('UPDATE produtos SET ativo = ?, atualizado_em = ? WHERE id = ?', [$p['ativo'] ? 0 : 1, agora(), $id]);
             marca_catalogo();
-            avisa($p['ativo'] ? "“{$p['nome']}” saiu do site." : "“{$p['nome']}” está no site.");
+            avisa($p['ativo'] ? "“{$p['nome']}” foi escondido do site." : "“{$p['nome']}” pode aparecer no site.");
         }
         break;
     case 'validade':
