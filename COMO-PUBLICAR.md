@@ -49,7 +49,13 @@ Dá para fazer tudo antes de usar o domínio da loja: a Hostinger oferece um **d
 2. No painel, **Atualizar lista** → escolher o arquivo → conferir o resumo → **Atualizar o site**.
 3. Em **Ofertas**, buscar os produtos, pôr o preço de oferta e salvar.
 
-A lista manda em preço e estoque: produto sem estoque sai do site e volta sozinho. O que o dono edita (nome, foto, descrição, categoria, oferta, esconder) nunca é desfeito pela lista. Cada produto é reconhecido pelo código do sistema da loja.
+A lista manda em preço e estoque. Produto sem estoque nem entra no painel. Se ele já estava lá e zerou, some; quando tem foto ou edição, fica em **Produtos → Guardados** e volta igual quando o estoque voltar.
+
+Em **Fotos**, cada foto é enviada na hora e fica guardada no código do produto: é tirada uma vez só. A mesma foto pode ser usada em outro tamanho com **Usar já salva**. As fotos ficam em `admin/uploads/`; inclua essa pasta nas cópias de segurança da hospedagem.
+
+Produto que não está na lista pode ser cadastrado à mão em **+ Novo**. Se usar o código do sistema, a lista passa a atualizá-lo sem duplicar.
+
+ O que o dono edita (nome, foto, descrição, categoria, oferta, esconder) nunca é desfeito pela lista. Cada produto é reconhecido pelo código do sistema da loja.
 
 Quem já tinha o painel instalado não precisa reinstalar: o banco se atualiza sozinho no primeiro acesso.
 

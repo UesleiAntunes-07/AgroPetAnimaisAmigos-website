@@ -125,13 +125,13 @@ function opcoes_da_lista(): array
 function compara_lista(array $linhas): array
 {
     $tem = opcoes_da_lista();
-    $c = ['total' => count($linhas), 'com_estoque' => 0, 'novos' => 0, 'precos' => [], 'voltaram' => [], 'acabaram' => [], 'sumiram' => [], 'ofertas_caem' => [], 'ja_tinha' => 0];
+    $c = ['total' => count($linhas), 'com_estoque' => 0, 'fora' => 0, 'novos' => 0, 'precos' => [], 'voltaram' => [], 'acabaram' => [], 'sumiram' => [], 'ofertas_caem' => [], 'ja_tinha' => 0];
     foreach ($linhas as $cod => $l) {
         $min = $l['granel'] ? 0.5 : 1;
-        if ($l['estoque'] >= $min) $c['com_estoque']++;
+        $l['estoque'] >= $min ? $c['com_estoque']++ : $c['fora']++;
         $o = $tem[$cod] ?? null;
-        if (!$o) { $c['novos']++; continue; }
-        if (abs((float) $o['preco'] - $l['preco']) >= 0.005) $c['precos'][] = [$o['nome'], (float) $o['preco'], $l['preco']];
+        if (!$o) { if ($l['estoque'] >= $min) $c['novos']++; continue; }
+        if ($l['estoque'] >= $min && abs((float) $o['preco'] - $l['preco']) >= 0.005) $c['precos'][] = [$o['nome'], (float) $o['preco'], $l['preco']];
         $antes = $o['na_lista'] && (float) $o['estoque'] >= $min; $agora = $l['estoque'] >= $min;
         if (!$antes && $agora) $c['voltaram'][] = $o['nome'];
         if ($antes && !$agora) $c['acabaram'][] = $o['nome'];
@@ -145,9 +145,10 @@ function compara_lista(array $linhas): array
 function aplica_lista(array $linhas, bool $tiraSumidos): array
 {
     $tem = opcoes_da_lista(); $mapa = mapa_categorias(); $agora = agora();
-    $r = ['quando' => $agora, 'total' => count($linhas), 'novos' => 0, 'atualizados' => 0, 'precos' => 0, 'tirados' => 0];
-    // produto cadastrado à mão com o mesmo código de barras passa a ser atualizado pela lista
-    $porBarras = [];
+    $r = ['quando' => $agora, 'total' => count($linhas), 'novos' => 0, 'atualizados' => 0, 'precos' => 0, 'tirados' => 0, 'fora' => 0, 'limpos' => 0];
+    // produto cadastrado à mão com o mesmo código (do sistema ou de barras) passa a ser atualizado pela lista
+    $porBarras = []; $porCodigo = [];
+    foreach (todos("SELECT p.codigo AS pcod, p.id AS produto_id, MIN(o.id) AS id, MIN(o.codigo) AS codigo, MIN(o.preco) AS preco FROM produtos p JOIN opcoes o ON o.produto_id = p.id WHERE p.origem = 'manual' AND p.codigo IS NOT NULL GROUP BY p.id, p.codigo HAVING COUNT(*) = 1 AND MAX(o.loja_codigo) IS NULL") as $o) $porCodigo[$o['pcod']] = $o;
     foreach (todos("SELECT o.id, o.produto_id, o.codigo, o.preco, p.passo FROM opcoes o JOIN produtos p ON p.id = o.produto_id WHERE o.loja_codigo IS NULL AND o.codigo IS NOT NULL AND o.codigo <> ''") as $o) $porBarras[$o['codigo']] = $o;
 
     $pdo = db(); $pdo->beginTransaction();
@@ -171,23 +172,41 @@ function aplica_lista(array $linhas, bool $tiraSumidos): array
                 if ($o['origem'] === 'planilha') $updP->execute([$o['nome_manual'] ? $o['nome'] : nome_bonito($l['nome']), $l['nome'], $l['sub'] ?: null, $o['cat_manual'] ? $o['categoria_id'] : $cat, $agora, $o['produto_id']]);
                 else $marca->execute([$agora, $o['produto_id']]);
                 $r['atualizados']++;
-            } elseif ($l['barras'] !== '' && ($o = $porBarras[$l['barras']] ?? null)) {
+            } elseif ($o = $porCodigo[$cod] ?? ($l['barras'] !== '' ? $porBarras[$l['barras']] ?? null : null)) {
                 if (abs((float) $o['preco'] - $l['preco']) >= 0.005) $r['precos']++;
-                $updO->execute([$cod, $l['barras'], $l['preco'], $l['estoque'], $agora, $o['id']]);
+                $updO->execute([$cod, $l['barras'] ?: $o['codigo'], $l['preco'], $l['estoque'], $agora, $o['id']]);
                 $marca->execute([$agora, $o['produto_id']]);
                 unset($porBarras[$l['barras']]);
                 $r['atualizados']++;
+            } elseif ($l['estoque'] < ($l['granel'] ? 0.5 : 1)) {
+                $r['fora']++; // sem estoque e sem nada guardado: nem entra
             } else {
                 $insP->execute([$cod, nome_bonito($l['nome']), $l['nome'], $l['sub'] ?: null, $cat, adivinha_pet($l['nome'], $l['categoria']), $l['granel'] ? 'kg' : 'un', $l['granel'] ? 0.5 : 1, $cod, $agora, $agora, $agora]);
                 $insO->execute([(int) $pdo->lastInsertId(), $l['barras'] ?: null, $cod, $l['preco'], $l['estoque'], $agora]);
                 $r['novos']++;
             }
         }
+        $r['limpos'] = limpa_sem_estoque();
         $pdo->commit();
     } catch (Throwable $ex) { $pdo->rollBack(); throw $ex; }
     salva_ajuste('lista_ultima', json_encode($r));
     marca_catalogo();
     return $r;
+}
+
+/**
+ * Apaga os produtos da lista que estão sem estoque e em que o dono nunca mexeu.
+ * Quem tem foto, oferta ou qualquer edição fica guardado (some do painel) e volta igual quando o estoque voltar.
+ */
+function limpa_sem_estoque(): int
+{
+    $ids = array_column(todos('SELECT p.id FROM produtos p WHERE ' . sql_guardado() . ' AND p.foto IS NULL AND p.ativo = 1 AND p.atualizado_em = p.criado_em'), 'id');
+    foreach (array_chunk($ids, 300) as $l) {
+        $in = implode(',', array_map('intval', $l));
+        exe("DELETE FROM opcoes WHERE produto_id IN ($in)");
+        exe("DELETE FROM produtos WHERE id IN ($in)");
+    }
+    return count($ids);
 }
 
 /* ---------- Arquivo à espera da conferência ---------- */

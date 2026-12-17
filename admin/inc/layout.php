@@ -17,8 +17,8 @@ function topo(string $titulo, ?array $u = null, string $ativo = ''): void
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400..1000&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/painel.css?v=3">
-<script src="assets/painel.js?v=2" defer></script>
+<link rel="stylesheet" href="assets/painel.css?v=4">
+<script src="assets/painel.js?v=4" defer></script>
 </head>
 <body class="<?= $u ? 'logado' : 'fora' ?>">
 <?php if ($u): ?>
@@ -27,6 +27,7 @@ function topo(string $titulo, ?array $u = null, string $ativo = ''): void
   <nav class="menu" aria-label="Painel">
     <a href="index.php"<?= $ativo === 'produtos' ? ' aria-current="page"' : '' ?>>Produtos</a>
     <a href="ofertas.php"<?= $ativo === 'ofertas' ? ' aria-current="page"' : '' ?>>Ofertas</a>
+    <a href="fotos.php"<?= $ativo === 'fotos' ? ' aria-current="page"' : '' ?>>Fotos</a>
     <a href="lista.php"<?= $ativo === 'lista' ? ' aria-current="page"' : '' ?>>Atualizar lista</a>
     <a href="categorias.php"<?= $ativo === 'categorias' ? ' aria-current="page"' : '' ?>>Categorias</a>
     <a href="conta.php"<?= $ativo === 'conta' ? ' aria-current="page"' : '' ?>>Conta</a>
@@ -47,6 +48,12 @@ function paginas(int $pag, int $pags, callable $url): string
     return '<nav class="paginas" aria-label="Páginas">' . $a($pag - 1, '← Anterior') . "<span>$pag de $pags</span>" . $a($pag + 1, 'Próxima →') . '</nav>';
 }
 
+/** Janela para escolher uma foto já enviada (aberta pelo painel.js). */
+function galeria_html(): void
+{
+    echo '<dialog class="galeria" id="galeria" aria-labelledby="galTit"><div class="galeria__topo"><h2 id="galTit">Usar foto já salva</h2><button class="btn-ic" type="button" data-fecha aria-label="Fechar">×</button></div><p class="sub">Bom para o mesmo produto em outro tamanho. As mais parecidas vêm primeiro.</p><input type="search" id="galBusca" placeholder="Buscar pelo nome ou código" aria-label="Buscar foto"><div class="galeria__grade" id="galGrade"></div></dialog>';
+}
+
 function rodape(?array $u = null): void
 {
     ?></main>
@@ -54,6 +61,7 @@ function rodape(?array $u = null): void
 <nav class="abas-baixo" aria-label="Atalhos do painel">
   <a href="index.php">Produtos</a>
   <a href="ofertas.php">Ofertas</a>
+  <a href="fotos.php">Fotos</a>
   <a class="abas-baixo__novo" href="lista.php">Lista</a>
   <a href="conta.php">Conta</a>
 </nav>

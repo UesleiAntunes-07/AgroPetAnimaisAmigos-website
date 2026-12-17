@@ -7,24 +7,26 @@ require __DIR__ . '/inc/produtos.php';
 $u = inicia_painel();
 
 $situacoes = [
-    '' => ['Todos', '1 = 1'],
+    '' => ['Todos', 'NOT ' . sql_guardado()],
     'site' => ['No site', sql_visivel()],
     'oferta' => ['Em oferta', sql_visivel() . ' AND ' . sql_oferta()],
     'foto' => ['Sem foto', sql_visivel() . ' AND p.foto IS NULL'],
-    'esgotados' => ['Sem estoque', sql_sem_estoque()],
-    'pausados' => ['Escondidos', 'p.ativo = 0'],
+    'pausados' => ['Escondidos', 'p.ativo = 0 AND NOT ' . sql_guardado()],
+    'guardados' => ['Guardados', sql_guardado()],
 ];
 $q = texto($_GET['q'] ?? '', 80);
 $f = isset($situacoes[$_GET['f'] ?? '']) ? (string) ($_GET['f'] ?? '') : '';
 $cat = (int) ($_GET['cat'] ?? 0);
 $pag = max(1, (int) ($_GET['pag'] ?? 1));
 
-$onde = $situacoes[$f][1]; $par = [];
+$onde = ''; $par = [];
 foreach (preg_split('/\s+/', $q, -1, PREG_SPLIT_NO_EMPTY) as $t) {
     $onde .= ' AND (p.nome LIKE ? OR p.nome_loja LIKE ? OR p.codigo = ? OR EXISTS (SELECT 1 FROM opcoes b WHERE b.produto_id = p.id AND b.codigo LIKE ?))';
     array_push($par, "%$t%", "%$t%", $t, "$t%");
 }
 if ($cat) { $onde .= ' AND p.categoria_id = ?'; $par[] = $cat; }
+$filtro = $onde; $onde = $situacoes[$f][1] . $filtro;
+$guardados = $q !== '' && $f !== 'guardados' ? conta(sql_guardado() . $filtro, $par) : 0;
 $achados = conta($onde, $par); $por = 40; $pags = max(1, (int) ceil($achados / $por)); $pag = min($pag, $pags);
 $lista = todos('SELECT p.*, c.nome AS cat_nome, COALESCE(c.no_site, 1) AS cat_site, COALESCE(c.consulta, 0) AS cat_consulta,
     (CASE WHEN ' . sql_visivel() . ' THEN 1 ELSE 0 END) AS visivel, (CASE WHEN ' . sql_oferta() . ' THEN 1 ELSE 0 END) AS oferta, (CASE WHEN ' . sql_sem_estoque() . ' THEN 1 ELSE 0 END) AS sem_estoque'
@@ -52,6 +54,8 @@ topo('Produtos', $u, 'produtos');
   <?php foreach ($situacoes as $k => [$t]): ?><a class="chip" href="<?= e($link(['f' => $k, 'pag' => ''])) ?>"<?= $f === $k ? ' aria-current="true"' : '' ?>><?= $t ?> <b><?= $n[$k] ?></b></a><?php endforeach; ?>
 </nav>
 
+<?php if ($f === 'guardados'): ?><p class="sub">Produtos sem estoque que têm foto ou edição sua. Não aparecem no site e voltam sozinhos, do jeito que você deixou, quando a lista trouxer estoque.</p><?php endif; ?>
+<?php if ($guardados): ?><p class="aviso aviso--info"><?= $guardados ?> produto(s) sem estoque também combinam com essa busca. <a href="<?= e($link(['f' => 'guardados', 'pag' => ''])) ?>">Ver guardados</a></p><?php endif; ?>
 <?php if (!$lista): $vazio = !$n['']; ?>
   <section class="vazio">
     <img src="../assets/gato.webp" width="140" height="180" alt="">

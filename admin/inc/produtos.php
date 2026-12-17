@@ -40,6 +40,11 @@ function sql_sem_estoque(): string
 {
     return "(p.esgotado = 1 OR NOT EXISTS (SELECT 1 FROM opcoes s WHERE s.produto_id = p.id AND (s.estoque IS NULL OR s.estoque >= p.passo)))";
 }
+/** Produto da lista sem estoque: sai do painel, mas a foto e as edições ficam guardadas no código dele. */
+function sql_guardado(): string
+{
+    return "(p.origem = 'planilha' AND (p.na_lista = 0 OR NOT EXISTS (SELECT 1 FROM opcoes g WHERE g.produto_id = p.id AND (g.estoque IS NULL OR g.estoque >= p.passo))))";
+}
 function conta(string $onde, array $par = []): int { return (int) um('SELECT COUNT(*) n' . JUNTA . 'WHERE ' . $onde, $par)['n']; }
 /** Opções de vários produtos de uma vez, agrupadas por produto. */
 function opcoes_dos(array $ids): array

@@ -37,7 +37,7 @@ if (post()) {
         set_time_limit(120);
         $r = aplica_lista($lida['linhas'], isset($_POST['tirar']));
         descarta_lista();
-        avisa("Site atualizado: {$r['novos']} novos, {$r['precos']} preços mudaram" . ($r['tirados'] ? ", {$r['tirados']} saíram" : '') . '. Agora há ' . conta(sql_visivel()) . ' produtos no site.');
+        avisa("Site atualizado: {$r['novos']} entraram no painel e {$r['precos']} preços mudaram" . '. Agora há ' . conta(sql_visivel()) . ' produtos no site.');
         vai('index.php');
     }
 }
@@ -53,12 +53,12 @@ if ($lida):
     foreach ($lida['linhas'] as $l) if ($l['estoque'] >= ($l['granel'] ? 0.5 : 1)) { $k = $mapa[$l['categoria']] ?? 0; $porCat[$k] = ($porCat[$k] ?? 0) + 1; }
     $nomes = function (array $l): string { $t = implode('</li><li>', array_map('e', array_slice($l, 0, 60))); return "<ul class=\"nomes\"><li>$t</li></ul>" . (count($l) > 60 ? '<p class="sub">e mais ' . (count($l) - 60) . '.</p>' : ''); };
 ?>
-<div class="cab-pag"><div><h1>Confira antes de atualizar</h1><p class="sub">Nada mudou no site ainda.</p></div></div>
+<div class="cab-pag"><div><h1>Confira antes de atualizar</h1><p class="sub">Nada mudou no site ainda. Os <?= $c['fora'] ?> sem estoque ficam de fora do painel.</p></div></div>
 
 <section class="numeros">
   <p><b><?= $c['total'] ?></b>produtos na lista</p>
   <p><b><?= $c['com_estoque'] ?></b>com estoque</p>
-  <p><b><?= $c['novos'] ?></b>novos no painel</p>
+  <p><b><?= $c['novos'] ?></b>entram agora</p>
   <p><b><?= count($c['precos']) ?></b>mudaram de preço</p>
 </section>
 
@@ -71,7 +71,7 @@ if ($lida):
     <h2>O que muda</h2>
     <?php if ($c['ofertas_caem']): ?><details class="dobra" open><summary><?= count($c['ofertas_caem']) ?> oferta(s) deixam de valer</summary><p class="sub">O preço novo da lista ficou igual ou menor que o da oferta.</p><?= $nomes($c['ofertas_caem']) ?></details><?php endif; ?>
     <?php if ($c['precos']): ?><details class="dobra"><summary><?= count($c['precos']) ?> preços diferentes</summary><?= $nomes(array_map(fn($x) => $x[0] . ': ' . dinheiro($x[1]) . ' → ' . dinheiro($x[2]), $c['precos'])) ?></details><?php endif; ?>
-    <?php if ($c['acabaram']): ?><details class="dobra"><summary><?= count($c['acabaram']) ?> acabaram e saem do site</summary><?= $nomes($c['acabaram']) ?></details><?php endif; ?>
+    <?php if ($c['acabaram']): ?><details class="dobra"><summary><?= count($c['acabaram']) ?> acabaram e saem do painel</summary><?= $nomes($c['acabaram']) ?></details><?php endif; ?>
     <?php if ($c['voltaram']): ?><details class="dobra"><summary><?= count($c['voltaram']) ?> voltaram ao estoque</summary><?= $nomes($c['voltaram']) ?></details><?php endif; ?>
     <?php if ($c['sumiram']): ?><details class="dobra"><summary><?= count($c['sumiram']) ?> não vieram nesta lista</summary><?= $nomes($c['sumiram']) ?></details>
       <label class="check"><input type="checkbox" name="tirar"<?= $muitos ? '' : ' checked' ?>> Tirar do site os que não vieram</label><?php endif; ?>
@@ -115,7 +115,7 @@ if ($lida):
   <h2>O que a lista faz</h2>
   <ul class="regras">
     <li><b>Atualiza</b> preço e estoque de todos os produtos.</li>
-    <li><b>Tira do site</b> o que ficou sem estoque e <b>coloca de volta</b> quando o estoque voltar.</li>
+    <li><b>Deixa de fora</b> o que está sem estoque. Se o produto tiver foto ou edição sua, ela fica guardada e volta junto quando o estoque voltar.</li>
     <li><b>Não mexe</b> no nome, foto, descrição, categoria e preço de oferta que você editou, nem no que você escondeu.</li>
   </ul>
 </section>

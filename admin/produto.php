@@ -80,11 +80,12 @@ if (post()) {
         if ($o['promo'] !== null && $o['preco'] && $o['promo'] >= $o['preco']) $erros[] = "O preço de oferta$n precisa ser menor que o preço normal.";
         if ($o['estoque'] !== null && $o['estoque'] < 0) $erros[] = "O estoque$n não pode ser negativo.";
     }
-    if (!$planilha && $p['codigo'] !== '' && um('SELECT id FROM produtos WHERE codigo = ? AND id <> ?', [$p['codigo'], $id])) $erros[] = 'Esse código já é de outro produto.';
+    if (!$planilha && $p['codigo'] !== '' && um('SELECT id FROM produtos WHERE codigo = ? AND id <> ?', [$p['codigo'], $id])) $erros[] = 'Esse código já é de outro produto. Se ele não aparece na lista, está em Produtos → Guardados, sem estoque.';
     if ($p['categoria_id'] && !um('SELECT id FROM categorias WHERE id = ?', [$p['categoria_id']])) $p['categoria_id'] = null;
     if (!$erros && $p['consulta']) foreach ($ops as &$o) { $o['preco'] = $o['preco'] ?? 0; } unset($o);
 
-    $fotoNova = null;
+    $fotoNova = null; $usar = (string) ($_POST['foto_usar'] ?? '');
+    if ($usar !== '' && !um('SELECT id FROM produtos WHERE foto = ?', [$usar])) $usar = '';
     if (!$erros && !empty($_FILES['foto']['name'])) {
         try { $fotoNova = salva_foto($_FILES['foto']); } catch (RuntimeException $ex) { $erros[] = $ex->getMessage(); }
     }
@@ -92,6 +93,7 @@ if (post()) {
     if (!$erros) {
         $fotoVelha = $p['foto'];
         if ($fotoNova) $p['foto'] = $fotoNova;
+        elseif ($usar !== '') $p['foto'] = $usar;
         elseif (isset($_POST['remover_foto'])) $p['foto'] = null;
         $campos = [$p['codigo'] ?: null, $p['nome'], $p['descricao'] ?: null, $p['categoria_id'], $p['pet'], $p['foto'], $p['selo'] ?: null, $p['variacao'] ?: null, $p['unidade'], $p['passo'], $p['promo_ate'], $p['destaque'], $p['esgotado'], $p['consulta'], $p['ativo'], $p['ordem'], agora()];
         db()->beginTransaction();
@@ -154,7 +156,9 @@ $campoOp = function (int $i, array $o): string {
         <?php if ($p['foto']): ?><img src="uploads/<?= e($p['foto']) ?>" alt="Foto atual"><?php else: ?><span>Sem foto</span><?php endif; ?>
       </div>
       <div class="foto-acoes">
-        <label class="btn btn--v"><input type="file" name="foto" id="foto" accept="image/jpeg,image/png,image/webp" hidden>Escolher ou tirar foto</label>
+        <label class="btn btn--v"><input type="file" name="foto" id="foto" accept="image/jpeg,image/png,image/webp" hidden>Escolher foto</label>
+        <label class="btn btn--c so-toque"><input type="file" id="fotoCam" accept="image/*" capture="environment" hidden>Tirar foto</label>
+        <button class="btn btn--c" type="button" id="fotoSalva">Usar já salva</button><input type="hidden" name="foto_usar" id="fotoUsar" value="">
         <p class="sub">JPG, PNG ou WebP. Fundo claro e o produto centralizado ficam melhores no site.</p>
         <?php if ($p['foto']): ?><label class="check"><input type="checkbox" name="remover_foto"> Remover a foto atual</label><?php endif; ?>
       </div>
@@ -240,4 +244,5 @@ $campoOp = function (int $i, array $o): string {
   </form>
 </details>
 <?php endif;
+galeria_html();
 rodape($u);

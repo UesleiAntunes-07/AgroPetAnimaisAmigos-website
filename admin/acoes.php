@@ -31,8 +31,8 @@ switch ($acao) {
         avisa("Validade aplicada em $n produto(s) com preço de oferta: até " . date('d/m', strtotime($d)) . '.');
         break;
     case 'encerrar':
-        exe('UPDATE opcoes SET promo = NULL');
-        exe('UPDATE produtos SET promo_ate = NULL, atualizado_em = ?', [agora()]);
+        exe('UPDATE produtos SET promo_ate = NULL WHERE promo_ate IS NOT NULL');
+        exe('UPDATE opcoes SET promo = NULL WHERE promo IS NOT NULL');
         marca_catalogo();
         avisa('Todas as ofertas foram encerradas. Os produtos continuam no site com o preço normal.');
         break;
